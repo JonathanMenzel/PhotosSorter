@@ -5,6 +5,7 @@
     <RootNamespace>PhotosSorter</RootNamespace>
     <InvariantGlobalization>true</InvariantGlobalization>
 
+    <!-- For local builds: the release workflow uses the version of the tag -->
     <Version>1.0.0</Version>
     <Description>Sorts photos and videos into year/month folders, using the shooting date.</Description>
     <Product>PhotosSorter</Product>
