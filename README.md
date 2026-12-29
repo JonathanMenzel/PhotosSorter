@@ -3,6 +3,8 @@
 A small command line tool that sorts photos and videos into folders by date, like `2021/01`,
 using the real shooting date.
 
+> **Note:** based on the original work by **[JonathanMenzel](https://github.com/JonathanMenzel)** (2022), modernized and remade by **[Claude](https://claude.com/claude-code)** (2026).
+
 ```text
 Phone/                              Phone/
 ├── IMG_20210112_143000.jpg         ├── 2019/
@@ -126,11 +128,6 @@ a style violation fails the build, like any other warning.
 
 Publishing a version: push a `v*` tag (for example `v1.0.0`), and the release workflow builds the
 executables and attaches them to a GitHub release.
-
-## Credits
-
-Based on the original work by **[JonathanMenzel](https://github.com/JonathanMenzel)** (2022).
-Modernized and remade by **[Claude](https://claude.com/claude-code)** (2026).
 
 ## License
 
