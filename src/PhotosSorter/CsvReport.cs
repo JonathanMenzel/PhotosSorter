@@ -11,22 +11,34 @@ public static class CsvReport
 {
     private static readonly SearchValues<char> SpecialCharacters = SearchValues.Create(",\"\n\r");
 
-    public static void Write(string path, IEnumerable<Media> medias)
+    /// <summary>
+    /// Creates the file. To call before the sort: it is too late to find out afterwards that the report cannot be written.
+    /// Fails if the file exists, it may be the report of a previous sort.
+    /// </summary>
+    public static StreamWriter Create(string path)
     {
-        using var writer = new StreamWriter(path, append: false, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+        return new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+    }
 
-        writer.WriteLine("status,date,date_source,source,destination,error");
+    public static void Write(TextWriter writer, IEnumerable<Media> medias)
+    {
+        writer.WriteLine("status,date,date_source,source,destination,error,renamed");
 
         foreach (var media in medias)
         {
+            // There is no time in a date read from a file name
+            var dateFormat = media.DateSource == DateSource.FileName ? "yyyy-MM-dd" : "yyyy-MM-dd HH:mm:ss";
+
             string[] fields =
             [
                 media.Status.ToString(),
-                media.Date?.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) ?? string.Empty,
+                media.Date?.ToString(dateFormat, CultureInfo.InvariantCulture) ?? string.Empty,
                 media.DateSource?.ToString() ?? string.Empty,
                 Path.GetFullPath(media.Path),
                 media.Destination == null ? string.Empty : Path.GetFullPath(media.Destination),
                 media.Error ?? string.Empty,
+                media.HasBeenRenamed ? "yes" : "no",
             ];
 
             writer.WriteLine(string.Join(",", fields.Select(Escape)));

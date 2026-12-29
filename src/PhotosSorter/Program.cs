@@ -3,6 +3,7 @@ using PhotosSorter;
 
 // Exit codes, see docs/cli.md
 const int Success = 0;
+const int InvalidCommandLine = 1;
 const int SomeFilesFailed = 2;
 const int Interrupted = 130;
 
@@ -54,9 +55,14 @@ var noFileDateOption = new Option<bool>("--no-file-date")
     Description = "Do not use the modification date of a file: files without another date are left in place.",
 };
 
+var removeEmptyFoldersOption = new Option<bool>("--remove-empty-folders")
+{
+    Description = "After moving the files, remove the sub folders that became empty.",
+};
+
 var reportOption = new Option<FileInfo?>("--report")
 {
-    Description = "Write what happened to every file in a CSV file.",
+    Description = "Write what happened to every file in a new CSV file.",
     HelpName = "file",
 };
 
@@ -70,7 +76,7 @@ var quietOption = new Option<bool>("--quiet", "-q")
     Description = "Only show the errors (and the summary if there are some).",
 };
 
-layoutOption.AcceptOnlyFromAmong(FolderLayouts.Names);
+layoutOption.AcceptOnlyFromAmong(StringComparer.OrdinalIgnoreCase, FolderLayouts.Names);
 
 folderArgument.Validators.Add(result =>
 {
@@ -78,6 +84,15 @@ folderArgument.Validators.Add(result =>
     if (folder != null && !folder.Exists)
     {
         result.AddError($"The folder to sort \"{folder.FullName}\" doesn't exist.");
+    }
+});
+
+outputOption.Validators.Add(result =>
+{
+    var folder = result.GetValueOrDefault<DirectoryInfo?>();
+    if (folder != null && File.Exists(folder.FullName))
+    {
+        result.AddError($"The output folder \"{folder.FullName}\" is a file.");
     }
 });
 
@@ -92,6 +107,7 @@ var rootCommand = new RootCommand("Sorts photos and videos into year/month folde
     allFilesOption,
     noMetadataOption,
     noFileDateOption,
+    removeEmptyFoldersOption,
     reportOption,
     verboseOption,
     quietOption,
@@ -111,6 +127,8 @@ return await rootCommand.Parse(args).InvokeAsync();
 
 int Run(ParseResult parseResult, CancellationToken cancellationToken)
 {
+    var reportFile = parseResult.GetValue(reportOption);
+
     var options = new SortOptions
     {
         SourceFolder = parseResult.GetValue(folderArgument)!.FullName,
@@ -122,25 +140,40 @@ int Run(ParseResult parseResult, CancellationToken cancellationToken)
         AllFiles = parseResult.GetValue(allFilesOption),
         UseMetadata = !parseResult.GetValue(noMetadataOption),
         UseFileDate = !parseResult.GetValue(noFileDateOption),
+        RemoveEmptyFolders = parseResult.GetValue(removeEmptyFoldersOption),
+        ReportFile = reportFile?.FullName,
     };
 
     var verbosity = parseResult.GetValue(quietOption) ? Verbosity.Quiet
         : parseResult.GetValue(verboseOption) ? Verbosity.Verbose
         : Verbosity.Normal;
 
+    // Before the sort: without the report, it could not be undone
+    StreamWriter? reportWriter = null;
+    try
+    {
+        reportWriter = reportFile == null ? null : CsvReport.Create(reportFile.FullName);
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+    {
+        Console.Error.WriteLine($"Cannot create the report, nothing has been sorted: {ex.Message}");
+        return InvalidCommandLine;
+    }
+
+    using var report = reportWriter;
+
     var reporter = new ConsoleReporter(options, verbosity, Console.Out, Console.Error);
     var sorter = new Sorter(options, new MetadataDateReader(), reporter);
 
     var medias = sorter.Run(cancellationToken);
-    var interrupted = cancellationToken.IsCancellationRequested;
+    var interrupted = medias.Any(x => x.Status == MediaStatus.Pending);
 
     reporter.Summary(medias, interrupted);
 
-    var reportFile = parseResult.GetValue(reportOption);
-    if (reportFile != null)
+    if (report != null)
     {
-        CsvReport.Write(reportFile.FullName, medias);
-        Console.WriteLine($"Report written to {reportFile.FullName}");
+        CsvReport.Write(report, medias);
+        if (verbosity != Verbosity.Quiet) Console.WriteLine($"Report written to {reportFile!.FullName}");
     }
 
     if (interrupted) return Interrupted;

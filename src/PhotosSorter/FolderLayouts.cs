@@ -4,18 +4,24 @@ namespace PhotosSorter;
 
 public static class FolderLayouts
 {
-    /// <summary>The values accepted by the command line, in the order of the enum.</summary>
-    public static readonly string[] Names = ["year", "year-month", "year-month-day"];
+    private static readonly (string Name, FolderLayout Layout)[] All =
+    [
+        ("year", FolderLayout.Year),
+        ("year-month", FolderLayout.YearMonth),
+        ("year-month-day", FolderLayout.YearMonthDay),
+    ];
+
+    /// <summary>The values accepted by the command line (case does not matter).</summary>
+    public static readonly string[] Names = [.. All.Select(x => x.Name)];
 
     public static FolderLayout Parse(string name)
     {
-        var index = Array.IndexOf(Names, name.ToLowerInvariant());
-        if (index < 0)
+        foreach (var (knownName, layout) in All)
         {
-            throw new ArgumentException($"Unknown layout \"{name}\". Expected one of: {string.Join(", ", Names)}.", nameof(name));
+            if (knownName.Equals(name, StringComparison.OrdinalIgnoreCase)) return layout;
         }
 
-        return (FolderLayout)index;
+        throw new ArgumentException($"Unknown layout \"{name}\". Expected one of: {string.Join(", ", Names)}.", nameof(name));
     }
 
     public static string GetRelativeFolder(DateTime date, FolderLayout layout)

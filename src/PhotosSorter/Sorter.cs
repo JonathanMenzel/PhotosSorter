@@ -1,3 +1,5 @@
+using System.IO.Enumeration;
+
 namespace PhotosSorter;
 
 public class Sorter(SortOptions options, IMetadataDateReader metadataReader, ISortReporter reporter)
@@ -23,6 +25,11 @@ public class Sorter(SortOptions options, IMetadataDateReader metadataReader, ISo
             reporter.FileProcessed(medias[i], i + 1, medias.Count);
         }
 
+        if (options.RemoveEmptyFolders && !options.DryRun)
+        {
+            RemoveEmptyFolders(medias);
+        }
+
         return medias;
     }
 
@@ -35,14 +42,60 @@ public class Sorter(SortOptions options, IMetadataDateReader metadataReader, ISo
             AttributesToSkip = FileAttributes.Hidden | FileAttributes.System,
         };
 
+        // Links are ignored: following them would move files that are outside of the folder
+        var files = new FileSystemEnumerable<string>(
+            options.SourceFolder,
+            (ref entry) => entry.ToSpecifiedFullPath(),
+            enumerationOptions)
+        {
+            ShouldIncludePredicate = (ref entry) => !entry.IsDirectory && !IsLink(ref entry),
+            ShouldRecursePredicate = (ref entry) => !IsLink(ref entry),
+        };
+
+        var reportFile = options.ReportFile == null ? null : Path.GetFullPath(options.ReportFile);
+
         // The list is built before moving anything, so the moved files are not found again
         return
         [
-            .. Directory.EnumerateFiles(options.SourceFolder, "*", enumerationOptions)
+            .. files
                 .Where(x => options.AllFiles || MediaExtensions.IsMedia(x))
+                .Where(x => !PathComparer.Equals(Path.GetFullPath(x), reportFile))
                 .Order(StringComparer.Ordinal)
                 .Select(x => new Media(x)),
         ];
+    }
+
+    private static bool IsLink(ref FileSystemEntry entry)
+    {
+        // The attribute is not enough: the files of OneDrive have it too, but they are not links
+        return entry.Attributes.HasFlag(FileAttributes.ReparsePoint) && entry.ToFileSystemInfo().LinkTarget != null;
+    }
+
+    /// <summary>
+    /// Removes the sub folders emptied by the sort. The folders that were already empty are left alone.
+    /// </summary>
+    private void RemoveEmptyFolders(IEnumerable<Media> medias)
+    {
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(options.SourceFolder));
+
+        foreach (var media in medias.Where(x => x.Status == MediaStatus.Moved))
+        {
+            var folder = Path.GetDirectoryName(Path.GetFullPath(media.Path));
+
+            try
+            {
+                while (folder != null && !PathComparer.Equals(folder, root)
+                    && Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any())
+                {
+                    Directory.Delete(folder);
+                    folder = Path.GetDirectoryName(folder);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // The files are sorted, an empty folder left behind is not worth an error
+            }
+        }
     }
 
     private void Sort(Media media)
@@ -75,6 +128,7 @@ public class Sorter(SortOptions options, IMetadataDateReader metadataReader, ISo
                 {
                     media.Status = MediaStatus.Duplicate;
                     media.Destination = destination;
+                    media.HasBeenRenamed = false;
                     return;
                 }
 
@@ -101,9 +155,9 @@ public class Sorter(SortOptions options, IMetadataDateReader metadataReader, ISo
             media.Destination = destination;
             media.Status = options.Copy ? MediaStatus.Copied : MediaStatus.Moved;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex)
         {
-            // One locked file must not stop the whole sort
+            // One locked or strange file must not stop the whole sort
             media.Status = MediaStatus.Failed;
             media.Error = ex.Message;
         }
@@ -118,7 +172,7 @@ public class Sorter(SortOptions options, IMetadataDateReader metadataReader, ISo
         if (options.UseMetadata)
         {
             var metadataDate = metadataReader.ReadDate(media.Path);
-            if (metadataDate.HasValue && DateRules.IsPlausible(metadataDate.Value))
+            if (metadataDate.HasValue && DateRules.IsPlausibleForPhoto(metadataDate.Value))
             {
                 media.Date = metadataDate;
                 media.DateSource = DateSource.Metadata;

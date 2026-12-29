@@ -34,14 +34,14 @@ Phone/                              Phone/
 
 ### Download
 
-Download the executable for your system from the [releases](../../releases) page. It is
+Download the executable for your system from the [releases](https://github.com/JonathanMenzel/PhotosSorter/releases) page. It is
 self-contained: there is nothing else to install.
 
 ### As a .NET tool
 
 If you have the [.NET 11 runtime](https://dot.net), you can install PhotosSorter as a global tool,
 so that the `PhotosSorter` command is available everywhere. Download the `.nupkg` file from the
-[releases](../../releases) page, then, from the folder containing it:
+[releases](https://github.com/JonathanMenzel/PhotosSorter/releases) page, then, from the folder containing it:
 
 ```bash
 dotnet tool install --global PhotosSorter --add-source .
@@ -100,9 +100,9 @@ Main options:
 | `-c`, `--copy`            | Copy instead of moving. |
 | `-l`, `--layout <layout>` | `year`, `year-month` (default) or `year-month-day`. |
 | `-a`, `--all-files`       | Sort every file, not only the photos and videos. |
-| `--report <file>`         | Write a CSV report of what was done. |
+| `--report <file>`         | Write a CSV report of what was done, in a new file. |
 
-See the **[command line reference](docs/cli.md)** for all the options, how the date is found,
+See the **[command line reference](https://github.com/JonathanMenzel/PhotosSorter/blob/main/docs/cli.md)** for all the options, how the date is found,
 the exit codes and more examples.
 
 ## Development
@@ -112,8 +112,8 @@ dotnet build
 dotnet test
 ```
 
-The code is in [`src/PhotosSorter`](src/PhotosSorter), the tests in
-[`tests/PhotosSorter.Tests`](tests/PhotosSorter.Tests). The main parts are:
+The code is in [`src/PhotosSorter`](https://github.com/JonathanMenzel/PhotosSorter/tree/main/src/PhotosSorter), the tests in
+[`tests/PhotosSorter.Tests`](https://github.com/JonathanMenzel/PhotosSorter/tree/main/tests/PhotosSorter.Tests). The main parts are:
 
 | File | Role |
 | ---- | ---- |
@@ -123,12 +123,12 @@ The code is in [`src/PhotosSorter`](src/PhotosSorter), the tests in
 | `FileNameDateParser.cs` | Finds a date in a file name. |
 | `ConsoleReporter.cs`, `CsvReport.cs` | Console output and CSV report. |
 
-The code style is described in [`.editorconfig`](.editorconfig) and checked at build time:
+The code style is described in [`.editorconfig`](https://github.com/JonathanMenzel/PhotosSorter/blob/main/.editorconfig) and checked at build time:
 a style violation fails the build, like any other warning.
 
 Publishing a version: push a `v*` tag (for example `v1.0.0`), and the release workflow builds the
-executables and attaches them to a GitHub release.
+executables, with the version of the tag, and attaches them to a GitHub release.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/JonathanMenzel/PhotosSorter/blob/main/LICENSE)

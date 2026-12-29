@@ -196,6 +196,65 @@ public sealed class SorterTests : IDisposable
         Assert.True(File.Exists(InRoot("IMG_20210112_143000.jpg")));
     }
 
+    [Fact]
+    public void Does_not_follow_the_links()
+    {
+        CreateFile(Path.Combine("outside", "IMG_20210112_143000.jpg"));
+        Directory.CreateDirectory(InRoot("photos"));
+        CreateFolderLink(InRoot("photos", "link"), InRoot("outside"));
+
+        Assert.Empty(Sort(new SortOptions { SourceFolder = InRoot("photos"), Recursive = true }));
+        Assert.True(File.Exists(InRoot("outside", "IMG_20210112_143000.jpg")));
+    }
+
+    [Fact]
+    public void Removes_only_the_folders_it_emptied()
+    {
+        CreateFile(Path.Combine("a", "b", "IMG_20210112_143000.jpg"));
+        CreateFile(Path.Combine("c", "IMG_20210113_143000.jpg"));
+        CreateFile(Path.Combine("c", "notes.txt"));
+        Directory.CreateDirectory(InRoot("empty"));
+
+        Sort(new SortOptions { SourceFolder = _root, Recursive = true, RemoveEmptyFolders = true });
+
+        Assert.Equal(["2021", "c", "empty"], Directory.GetDirectories(_root).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Keeps_the_empty_folders_by_default()
+    {
+        CreateFile(Path.Combine("a", "IMG_20210112_143000.jpg"));
+
+        Sort(new SortOptions { SourceFolder = _root, Recursive = true });
+
+        Assert.True(Directory.Exists(InRoot("a")));
+    }
+
+    [Fact]
+    public void Sorts_an_old_scanned_photo_by_its_metadata()
+    {
+        var path = CreateFile("scan.jpg");
+        _metadataReader.Dates[path] = new DateTime(1965, 8, 20);
+
+        Sort();
+
+        Assert.True(File.Exists(InRoot("1965", "08", "scan.jpg")));
+    }
+
+    private static void CreateFolderLink(string link, string target)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Directory.CreateSymbolicLink(link, target);
+            return;
+        }
+
+        // Unlike a symbolic link, a junction does not need any privilege
+        using var process = System.Diagnostics.Process.Start("cmd", ["/c", "mklink", "/J", link, target]);
+        process.WaitForExit();
+        Assert.Equal(0, process.ExitCode);
+    }
+
     private List<Media> Sort(SortOptions? options = null)
     {
         options ??= new SortOptions { SourceFolder = _root };

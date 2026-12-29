@@ -17,6 +17,12 @@ public class SortOptions
     /// <summary>Copy the files instead of moving them.</summary>
     public bool Copy { get; init; }
 
+    /// <summary>After moving files, remove the sub folders that became empty.</summary>
+    public bool RemoveEmptyFolders { get; init; }
+
+    /// <summary>The report being written, that must not be sorted. Null if there is none.</summary>
+    public string? ReportFile { get; init; }
+
     /// <summary>Sort every file, not only the photos and videos.</summary>
     public bool AllFiles { get; init; }
 
