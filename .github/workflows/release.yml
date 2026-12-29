@@ -1,0 +1,94 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    strategy:
+      matrix:
+        include:
+          - rid: win-x64
+            os: windows-latest
+          - rid: win-arm64
+            os: windows-latest
+          - rid: linux-x64
+            os: ubuntu-latest
+          - rid: linux-arm64
+            os: ubuntu-latest
+          - rid: osx-arm64
+            os: macos-latest
+          - rid: osx-x64
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Publish a self-contained executable
+        shell: bash
+        run: >
+          dotnet publish src/PhotosSorter
+          --configuration Release
+          --runtime ${{ matrix.rid }}
+          --self-contained
+          --output publish
+          -p:PublishSingleFile=true
+          -p:EnableCompressionInSingleFile=true
+          -p:DebugType=none
+
+      - name: Archive
+        shell: bash
+        run: |
+          cd publish
+          if [[ "${{ matrix.rid }}" == win-* ]]; then
+            7z a "../PhotosSorter-${{ matrix.rid }}.zip" PhotosSorter.exe
+          else
+            tar -czf "../PhotosSorter-${{ matrix.rid }}.tar.gz" PhotosSorter
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PhotosSorter-${{ matrix.rid }}
+          path: PhotosSorter-${{ matrix.rid }}.*
+
+  pack:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Pack the .NET tool
+        run: dotnet pack src/PhotosSorter --configuration Release --output nupkg
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PhotosSorter-nupkg
+          path: nupkg/*.nupkg
+
+  release:
+    needs: [publish, pack]
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" dist/* --repo "${{ github.repository }}" --title "${{ github.ref_name }}" --generate-notes
